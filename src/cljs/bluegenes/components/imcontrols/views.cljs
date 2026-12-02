@@ -69,8 +69,9 @@
       ; both groups below are restricted to just those classes
       (let [{default-types :default-object-types
              class-keys :class-keys} @current-mine
-            default-types (cond-> default-types
-                             allowed-classes (filter (set allowed-classes)))
+            default-types (if allowed-classes
+                            (filter (set allowed-classes) default-types)
+                            default-types)
             classes (cond-> (:classes @model)
                       allowed-classes (select-keys allowed-classes))]
         [:div.form-group
