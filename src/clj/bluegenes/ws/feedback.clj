@@ -6,47 +6,63 @@
             [ring.util.http-response :as response]
             [postal.core :as postal]
             [clojure.string :as str]
+            [cheshire.core :as json]
+            [clj-http.client :as client]
             [config.core :refer [env]]))
 
-;; Overridable via FEEDBACK_DESTINATION env var, e.g. for testing with a
-;; personal address instead of the real one.
-(def default-feedback-destination "crr@ecrin.org")
+(def default-subject "crMDR contact")
 
-(defn smtp-config []
-  {:host (:smtp-host env)
-   :port (let [port (:smtp-port env)]
-           (cond
-             (number? port) (int port)
-             (not (str/blank? port)) (Integer/parseInt port)))
-   :user (:smtp-user env)
-   :pass (:smtp-password env)
-   :tls true})
+(defn entra-config []
+  {:tenant-id (:entra-tenant-id env)
+   :client-id (:entra-client-id env)
+   :client-secret (:entra-client-secret env)
+   :email-subject (or (not-empty (:email-subject env)) default-subject)
+   :contact-from-email (:contact-from-email env)
+   :contact-to-email (:contact-to-email env)})
 
-(defn send-feedback [{:keys [email feedback]}]
-  (let [{:keys [host port user pass] :as smtp} (smtp-config)]
+(defn token-url [tenant-id]
+  (str "https://login.microsoftonline.com/" tenant-id "/oauth2/v2.0/token"))
+
+(defn get-token [{:keys [tenant-id client-id client-secret]}]
+  (-> (client/post (token-url tenant-id)
+                   {:form-params {:grant_type "client_credentials"
+                                  :client_id client-id
+                                  :client_secret client-secret
+                                  :scope "https://graph.microsoft.com/.default"}})
+      :body
+      (json/parse-string true)
+      :access_token))
+
+(defn graph-send-url [contact-from-email]
+  (str "https://graph.microsoft.com/v1.0/users/" contact-from-email "/sendMail"))
+
+(defn send-contact-email [{:keys [email feedback]}]
+  (let [{:keys [tenant-id client-id client-secret contact-from-email contact-to-email email-subject] :as entra} (entra-config)]
     (cond
       (str/blank? feedback)
       (response/bad-request {:error "Feedback text can't be blank."})
 
-      (or (str/blank? host) (nil? port) (str/blank? user) (str/blank? pass))
-      (do (println "WARNING: SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD are not fully configured; feedback email not sent.")
+      (or (str/blank? tenant-id) (str/blank? client-id) (str/blank? client-secret) (str/blank? contact-from-email) (str/blank? contact-to-email))
+      (do (println "WARNING: ENTRA_TENANT_ID/ENTRA_CLIENT_ID/ENTRA_CLIENT_SECRET/CONTACT_FROM_EMAIL/CONTACT_TO_EMAIL are not fully configured; feedback email not sent.")
           (response/internal-server-error {:error "Email service is not configured."}))
 
       :else
-      (let [feedback-destination (or (not-empty (:feedback-destination env)) default-feedback-destination)
-            body (cond-> feedback
-                   (not (str/blank? email))
-                   (str "\n\n---\nSubmitted by: " email))
-            message (cond-> {:from user
-                             :to feedback-destination
-                             :subject "Feedback crMDR"
-                             :body body}
-                     (not (str/blank? email)) (assoc :reply-to email))
-            result (postal/send-message smtp message)]
-        (if (= :SUCCESS (:error result))
-          (response/ok {:status "Success"})
-          (do (println "SMTP error:" result)
-              (response/internal-server-error {:error "Failed to send feedback email."})))))))
+      (client/post (graph-send-url contact-from-email)
+                   {:headers {"Authorization" (str "Bearer " (get-token entra))
+                              "Content-Type" "application/json"}
+                    :body (json/generate-string
+                           (cond-> {:message
+                                    {:subject email-subject
+                                     :body {:contentType "Text"
+                                            :content (cond-> feedback
+                                                       (not (str/blank? email))
+                                                       (str "\n\n---\nSubmitted by: " email))}
+                                     :from {:emailAddress
+                                            {:address contact-from-email}}
+                                     :toRecipients [{:emailAddress
+                                                     {:address contact-to-email}}]}
+                                    :saveToSentItems false}
+                             (not (str/blank? email)) (assoc :reply-to email)))}))))
 
 (defroutes routes
-  (POST "/send" {:keys [params]} (send-feedback params)))
+  (POST "/send" {:keys [params]} (send-contact-email params)))
