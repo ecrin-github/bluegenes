@@ -242,7 +242,9 @@
          [:div.input-info
           [:div.select-organism-and-list-type
            [select-type-option type]
-           [select-organism-option organism disable-organism?]
+           ;; Hidden for now (ecrin-github/mdrmine#68): Study and Publication
+           ;; never have an organism relationship, so this is always disabled.
+           ;; [select-organism-option organism disable-organism?]
            [case-sensitive-option case-sensitive]]
           [:div.identifier-input
            [:ul.nav.nav-tabs
