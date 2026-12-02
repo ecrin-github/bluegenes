@@ -201,9 +201,6 @@
        [im-controls/select-type
         {:value type
          :qualified? true
-         ;; Temporary restriction (ecrin-github/mdrmine#68): the full model
-         ;; has too many irrelevant classes for list upload right now.
-         :allowed-classes [:Study :Publication]
          :on-change (fn [type] (dispatch [::evts/update-type @model type]))}]])))
 
 (defn case-sensitive-option []
