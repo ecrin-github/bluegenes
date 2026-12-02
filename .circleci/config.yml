@@ -5,11 +5,12 @@ executors:
     - image: 'circleci/clojure:openjdk-8-lein-2.9.1-node-browsers'
   intermine_exec:
     machine:
-      image: ubuntu-1604:201903-01
+      image: ubuntu-2004:current
     environment:
       BLUEGENES_DEFAULT_SERVICE_ROOT: "http://localhost:9999/biotestmine"
       BLUEGENES_DEFAULT_MINE_NAME: Biotestmine
       BLUEGENES_DEFAULT_NAMESPACE: biotestmine
+      BLUEGENES_ADDITIONAL_MINES: '[{:root "https://www.flymine.org/flymine" :name "FlyMine" :namespace "flymine"}]'
       CYPRESS_defaultCommandTimeout: 60000
       CYPRESS_requestTimeout: 60000
       CYPRESS_responseTimeout: 60000
@@ -46,11 +47,22 @@ jobs:
         - ~/.m2
   setup_intermine:
     executor: intermine_exec
+    resource_class: large
     steps:
+    - run: sudo apt-get update -y
+    - run: sudo apt-get install -y libgconf-2-4
     - run: pyenv versions
-    - run: pyenv global 3.6.5
+    - run: pyenv global 3.13.0
+    - run: pip3 install "setuptools<81"
     - run: pip3 install intermine-boot
-    - run: intermine_boot start local --build-im --im-branch bluegenes
+    - restore_cache:
+        keys:
+        - biotestmine-e756d26
+    - run: intermine_boot start local
+    - save_cache:
+        key: biotestmine-e756d26
+        paths:
+        - ~/.local/share/intermine_boot
     - checkout
     - restore_cache:
         keys:
@@ -59,6 +71,7 @@ jobs:
         - v1-deps-{{ .Branch }}
         - v1-deps
     - run: npm ci
+    - run: node -v
     - run: npx cypress verify
     - save_cache:
         key: v1-deps-{{ .Branch }}-{{ checksum "package.json" }}
@@ -79,7 +92,7 @@ jobs:
           until $(curl --output /dev/null --silent --head --fail http://localhost:5000); do
               sleep 10
           done
-    - run: npx cypress run
+    - run: npm test
     - store_test_results:
         path: cypress/results
     - store_artifacts:

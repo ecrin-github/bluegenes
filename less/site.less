@@ -35,6 +35,11 @@
 @import "components/icons";
 @import url(https://fonts.googleapis.com/css?family=Roboto:400,700,300);
 
+
+*, *::before, *::after {
+  min-width: 0;
+}
+
 body {
   background: @body-background-color;
   color: @body-foreground-color;
@@ -47,13 +52,24 @@ body {
 }
 
 #app,
-body,
 html {
   height: 100%;
 }
 
+body {
+  // Belt-and-braces: stop any single element that refuses to shrink/wrap
+  // (a common flexbox gotcha) from ever forcing horizontal scroll on the
+  // whole page.
+  //
+  // This must not also be set on html: overflow-x on the root element is
+  // a known Chromium/Blink bug trigger that breaks position:sticky for
+  // every descendant on the page, regardless of any other CSS.
+  overflow-x: hidden;
+}
+
 .approot {
   min-height: 100%;
+  max-width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -65,10 +81,6 @@ html {
 html {
   //this margin directly offsets the annoying scrollbars
   margin-top: -@annoyingscrollbars;
-  @media (max-width: @even-tinier-screen) {
-    //fix for the html body randomly not choosing to fill the screen on small phone browsers.
-    position: absolute;
-  }
 }
 
 main {
@@ -387,6 +399,13 @@ label {
   display: flex;
   align-items: center;
 }
+
+// Show dropdown contents on hover if it has the .dropdown-hover class on the
+// containing .dropdown element.
+.dropdown-hover:hover .dropdown-menu {
+    display: block;
+}
+
 /** TODO: Move these somewhere better **/
 button.btn, button.cta {
   display: flex;
@@ -475,7 +494,7 @@ p.failure.failure.failure {
 textarea.hidden-clipboard {
   position: fixed;
   top: 0;
-  left: 0;
+  left: -100%;
   width: 2em;
   height: 2em;
   padding: 0;
@@ -529,6 +548,24 @@ textarea.hidden-clipboard {
     }
 }
 
+.btn.btn-icon {
+    padding: @spacer/4;
+    outline: 0;
+    fill: #eee;
+
+    .icon {
+        margin: 0;
+    }
+
+    &:hover {
+        outline: 0;
+    }
+
+    &:active {
+        outline: 0;
+    }
+}
+
 .top-scroll {
     position:sticky;
     right:10px;
@@ -561,3 +598,15 @@ textarea.hidden-clipboard {
         -ms-filter:"alpha(opacity=100)";
     }
 }
+
+// Our CSS is sooo broken... This fixes alignment.
+.radio-group {
+    .radio-inline {
+        padding-left: 35px;
+    }
+
+    .radio span, label.radio-inline span {
+        top: -2px;
+    }
+}
+

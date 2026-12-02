@@ -3,21 +3,21 @@
             [reagent.core :as reagent]
             [oops.core :refer [oget]]))
 
-"Creates a dropdown of known organisms. The supplied :on-change function will
-receive all attributes of the organism selected.
-Options {}:
-  :selected-value (optional) Supply this if you want to change the dropdown's selected-value
-  :on-change Function to call when changed
-Example usage:
-  [im-controls/organism-dropdown
-   {:selected-value     (if-let [sn (get-in @app-db [:my-tool :selected-organism :shortName])]
-                 sn \"All Organisms\")
-    :on-change (fn [organism]
-                 (dispatch [:mytool/set-selected-organism organism]))}]
-"
-(defn organism-dropdown []
+(defn organism-dropdown
+  "Creates a dropdown of known organisms. The supplied :on-change function will
+  receive all attributes of the organism selected.
+  Options {}:
+    :selected-value (optional) Supply this if you want to change the dropdown's selected-value
+    :on-change Function to call when changed
+  Example usage:
+    [im-controls/organism-dropdown
+     {:selected-value     (if-let [sn (get-in @app-db [:my-tool :selected-organism :shortName])]
+                   sn \"All Organisms\")
+      :on-change (fn [organism]
+                   (dispatch [:mytool/set-selected-organism organism]))}]"
+  []
   (let [organisms (subscribe [:cache/organisms])]
-    (fn [{:keys [selected-value on-change]}]
+    (fn [{:keys [selected-value on-change organisms-pred]}]
       [:div.btn-group.organism-dropdown
        [:button.btn.dropdown-toggle
         {:data-toggle "dropdown"}
@@ -33,7 +33,9 @@ Example usage:
                         [:li [:a
                               {:on-click (partial on-change organism)}
                               (:shortName organism)]])
-                      (sort-by :shortName @organisms))))])))
+                      (sort-by :shortName
+                               (cond->> @organisms
+                                 organisms-pred (filter organisms-pred))))))])))
 
 (defn select-organism []
   (let [organisms        (subscribe [:cache/organisms])
@@ -67,14 +69,16 @@ Example usage:
              class-keys :class-keys} @current-mine]
         [:div.form-group
          [:select.form-control
-          {:value (or value (-> default-types first name))
+          {:value (or value (some-> default-types first name) "")
            :on-change (fn [e] (on-change (oget e :target :value)))}
-          (into
-           [:optgroup {:label "Popular"}]
-           (map
-            (fn [[class-kw {:keys [name displayName]}]]
-              [:option {:value name} displayName])
-            (sort-classes (select-keys (:classes @model) default-types))))
+          (if (seq default-types)
+            (into
+             [:optgroup {:label "Popular"}]
+             (map
+              (fn [[class-kw {:keys [name displayName]}]]
+                [:option {:value name} displayName])
+              (sort-classes (select-keys (:classes @model) default-types))))
+            [:option {:value "" :disabled true} "---------------"])
           (into
            [:optgroup {:label "All classes"}]
            (map

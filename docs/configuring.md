@@ -8,6 +8,8 @@
 | LOGGING_LEVEL | Minimum level for logging | info |
 | GOOGLE_ANALYTICS | Google Analytics tracking ID | nil |
 | BLUEGENES_TOOL_PATH | Directory on server where BlueGenes tools are installed | ./tools |
+| BLUEGENES_DEPLOY_PATH | Custom URL path to host BlueGenes. Must start with `/` and **not** end with `/`, e.g. `/bluegenes`. If you wish to host at root, set to `nil`. | nil |
+| BLUEGENES_BACKEND_SERVICE_ROOT | Override BLUEGENES_DEFAULT_SERVICE_ROOT for backend API requests (usually an internal address) | nil |
 | BLUEGENES_DEFAULT_SERVICE_ROOT | Default InterMine service to run API requests against | https://www.flymine.org/flymine |
 | BLUEGENES_DEFAULT_MINE_NAME | Mine name to display for default mine | FlyMine |
 | BLUEGENES_DEFAULT_NAMESPACE | Namespace of the default mine | flymine |
@@ -20,7 +22,7 @@ BlueGenes supports the many methods of specifying configuration keys provided by
 
 ### Configuration via `config.edn` files
 
-Copy and paste `config/defaults/config.edn` to `config/dev/config.edn` or `config/prod/config.edn` and tweak it to match your preferences. When building an uberjar or docker image, `config/prod/config.edn` will be bundled and its values used as defaults unless overridden by the other methods documented in the link above.
+Copy and paste `config/defaults/config.edn` to `config/dev/config.edn` or `config/prod/config.edn` and tweak it to match your preferences. The correct config file will be used depending on if you start BlueGenes intended for development or for production. Note that `config/defaults/config.edn` will be used when you build an uberjar or docker image, unless you use `lein with-profile prod uberjar` to bundle `config/prod/config.edn` instead.
 
 ### Analytics (optional)
 

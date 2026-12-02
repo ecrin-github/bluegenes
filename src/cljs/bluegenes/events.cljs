@@ -6,7 +6,6 @@
             [bluegenes.events.boot]
             [bluegenes.events.auth]
             [bluegenes.events.registry]
-            [bluegenes.events.blog]
             [bluegenes.events.webproperties]
             [bluegenes.events.bgproperties]
             [bluegenes.components.idresolver.events]
@@ -17,6 +16,7 @@
             [bluegenes.components.search.events]
             [bluegenes.components.navbar.events]
             [bluegenes.pages.results.enrichment.events]
+            [bluegenes.pages.results.widgets.events]
             [bluegenes.components.search.events :as search-full]
             [bluegenes.pages.reportpage.events]
             [bluegenes.pages.querybuilder.events]
@@ -25,6 +25,7 @@
             [bluegenes.pages.lists.events]
             [bluegenes.pages.developer.events]
             [bluegenes.pages.tools.events]
+            [bluegenes.pages.regions.events]
             [bluegenes.components.viz.events]
             [bluegenes.effects :refer [document-title]]
             [bluegenes.components.tools.effects]
@@ -34,7 +35,8 @@
             [clojure.string :as str :refer [join split]]
             [cljs.core.async :refer [put! chan <! >! timeout close!]]
             [cljs-bean.core :refer [->clj]]
-            [bluegenes.utils :refer [read-registry-mine]]))
+            [bluegenes.utils :refer [read-registry-mine]]
+            [bluegenes.pages.templates.helpers :refer [prepare-template-query]]))
 
 ;; If a requirement exists for the target panel, it will be called with the db
 ;; as argument and its return value decides whether the panel will be changed.
@@ -243,7 +245,9 @@
 
 (defn get-active-constraints [db]
   (case (:active-panel db)
-    :templates-panel (get-in db [:components :template-chooser :selected-template :where])
+    :templates-panel (-> (get-in db [:components :template-chooser :selected-template])
+                         (prepare-template-query)
+                         (:where))
     nil))
 
 (reg-event-fx
@@ -334,8 +338,11 @@
 (reg-event-fx
  :handle-permanent-url
  (fn [{db :db} [_ mine lookup-string]]
-   (let [[object-type identifier] (split lookup-string #":")
-         object-type (str/capitalize object-type)
+   (let [[type-str identifier] (split (js/decodeURIComponent lookup-string) #":")
+         classes (get-in db [:mines (keyword mine) :service :model :classes])
+         object-type (or (some #(when (= (str/lower-case (name %)) (str/lower-case type-str)) (name %))
+                                (keys classes))
+                          (str/capitalize type-str))
          service (get-in db [:mines (keyword mine) :service])
          q {:from object-type
             :select [(str object-type ".id")]

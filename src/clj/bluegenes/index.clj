@@ -6,7 +6,8 @@
             [bluegenes.utils :as utils]
             [imcljs.fetch :as im-fetch]
             [clj-http.client :refer [with-middleware]]
-            [clojure.core.cache.wrapped :as cache]))
+            [clojure.core.cache.wrapped :as cache]
+            [clojure.string :as str]))
 
 ;; Hello dear maker of the internet. You want to edit *this* file for prod,
 ;; NOT resources/public/index.html.
@@ -18,6 +19,9 @@
                      (not= bundle-hash "dev") (utils/insert-filename-css bundle-hash)))
 (def im-tables-css (cond-> "/css/im-tables.css"
                      (not= bundle-hash "dev") (utils/insert-filename-css bundle-hash)))
+
+(defn escape-quotes [s]
+  (str/replace s #"\"" (str/re-quote-replacement "\\\"")))
 
 ; A pure CSS loading animation to be displayed before the bluegenes javascript is read:
 (def loader-style
@@ -53,6 +57,28 @@
                (pr-str (.getMessage e)))
         nil))))
 
+(defn fetch-rdf-link
+  "Run an HTTP request to fetch a URL to be included with the HTML.
+  As this blocks the initial HTTP response, we use a short timeout."
+  [{:keys [object-id] {:keys [root]} :mine :as _options}]
+  (let [service {:root root}]
+    (try
+      (with-middleware [#'clj-http.client/wrap-request ; default middleware
+                        #'utils/wrap-timeout] ; very short request timeout
+        (im-fetch/permanent-url service object-id {:type "rdf"}))
+      (catch Exception e
+        (warnf "Failed to acquire RDF link for object id %s: %s"
+               object-id
+               (pr-str (.getMessage e)))
+        nil))))
+
+(defn use-deployment-path
+  "Takes a URL string to a resource and prefixes the deployment path if defined."
+  [url]
+  (if-let [path (:bluegenes-deploy-path env)]
+    (str path url)
+    url))
+
 (defn head
   ([]
    (head nil {}))
@@ -62,11 +88,17 @@
    [:head
     loader-style
     css-compiling-style
-    [:title "InterMine 2.0 BlueGenes"]
+    [:title "crMDR"]
+    (when (= (:semantic-markup options) :report)
+      (when-let [rdf-url (not-empty (fetch-rdf-link options))]
+        [:link {:href rdf-url :rel "alternate" :type "application/rdf+xml" :title "RDF"}]))
+    (when-let [ga4-id (not-empty (:google-analytics env))]
+      [:script {:async true :src (str "https://www.googletagmanager.com/gtag/js?id=" ga4-id)}])
+    [:script "window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments)};"]
     (include-css "https://cdnjs.cloudflare.com/ajax/libs/gridlex/2.2.0/gridlex.min.css")
     (include-css "https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css")
-    (include-css bluegenes-css)
-    (include-css im-tables-css)
+    (include-css (use-deployment-path bluegenes-css))
+    (include-css (use-deployment-path im-tables-css))
     (include-css "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css")
     (include-css "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/styles/github.min.css")
     ; Meta data:
@@ -77,31 +109,34 @@
      (str "var serverVars="
           (let [server-vars (merge (select-keys env [:google-analytics
                                                      :bluegenes-default-service-root :bluegenes-default-mine-name :bluegenes-default-namespace
-                                                     :bluegenes-additional-mines :hide-registry-mines])
+                                                     :bluegenes-additional-mines :hide-registry-mines :bluegenes-deploy-path])
                                    {:version bundle-hash})]
-            (str \' (pr-str server-vars) \'))
+            (str \" (escape-quotes (pr-str server-vars)) \"))
           ";")
      (str "var initVars="
           (if (map? init-vars)
-            (str \' (pr-str init-vars) \')
+            (str \" (escape-quotes (pr-str init-vars)) \")
             "null")
           ";")]
   ; Javascript:
-    [:link {:rel "shortcut icon" :href "https://raw.githubusercontent.com/intermine/design-materials/f5f00be4/logos/intermine/fav32x32.png" :type "image/png"}]
-    [:script {:src "https://cdn.intermine.org/js/intermine/imjs/latest/im.min.js"}]
+    ;; This favicon is dynamically served; see routes.clj.
+    [:link {:href (use-deployment-path "/favicon.ico") :type "image/x-icon" :rel "shortcut icon"}]
     [:script {:crossorigin "anonymous"
               :integrity "sha256-cCueBR6CsyA4/9szpPfrX3s49M9vUU5BgtiJj06wt/s="
               :src "https://code.jquery.com/jquery-3.1.0.min.js"}]
     [:script {:crossorigin "anonymous"
               :src "https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.3.7/js/bootstrap.min.js"}]
-    [:script {:src "https://apis.google.com/js/api.js"}]
+    ;; Graphing library
+    [:script {:src "https://cdn.jsdelivr.net/npm/vega@5.20.2"}]
+    [:script {:src "https://cdn.jsdelivr.net/npm/vega-lite@5.1.0"}]
+    [:script {:src "https://cdn.jsdelivr.net/npm/vega-embed@6.17.0"}]
     (when (:semantic-markup options)
       [:script {:type "application/ld+json"}
        (generate-string (fetch-semantic-markup options))])]))
 
 (defn loader []
   [:div#wrappy
-   [:div "LOADING INTERMINE"]
+   [:div "LOADING crMDR..."]
    [:div#loader
     [:div.worm.loader-organism]
     [:div.zebra.loader-organism]
@@ -132,7 +167,7 @@
      (css-compiler)
      (loader)
      [:div#app]
-     [:script {:src bundle-path}]
+     [:script {:src (use-deployment-path bundle-path)}]
      ;; Call the constructor of the bluegenes client and pass in the user's
      ;; optional identity as an object.
      [:script "bluegenes.core.init();"]])))

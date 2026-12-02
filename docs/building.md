@@ -13,6 +13,24 @@ Start by installing the dependencies in [System Requirements](/docs/building.md#
 
     npm install
 
+## Local secrets and configuration (profiles.clj)
+
+Some local settings (which InterMine instance to point at, SMTP credentials
+for the homepage feedback form, etc.) shouldn't be committed to git. These go
+in a `profiles.clj` file at the project root, which is gitignored and picked
+up automatically by [lein-environ](https://github.com/weavejester/environ)
+whenever you run `lein dev`, `lein repl`, `lein prod`, etc. — no need to
+`export` anything or pass env vars manually.
+
+Copy the template to get started:
+
+    cp profiles.clj.example profiles.clj
+
+Then edit `profiles.clj` and fill in whichever values you need — see the
+comments in [`profiles.clj.example`](/profiles.clj.example) for what each key
+does. Everything in it is optional; only fill in what's relevant to what
+you're working on.
+
 ## Quickstart
 
 These commands are explained in more depth below, but if you know what you want, here's a quick reference of the most useful ones.
@@ -95,6 +113,8 @@ Cypress also has a really useful interface for debugging failing tests:
 
     DEBUG=cypress:* npx cypress open
 
+*Tip:* You can also run the Cypress tests with BlueGenes deployed to a custom deploy path by editing *cypress.json* `baseUrl` key to include the path (e.g. `"http://localhost:5000/foo/bar"`) and passing the same path as an envvar, `BLUEGENES_DEPLOY_PATH=/foo/bar lein biotestmine`
+
 # Production Builds
 
 ## Testing a minified instance before deploying:
@@ -138,7 +158,9 @@ For an example of running BlueGenes in docker for a production environment, star
 
 Once you have added all your environment variables, start the docker container.
 
-    docker run -p 5000:5000 --env-file bluegenes.env -d --restart unless-stopped bluegenes
+    docker run -p 5000:5000 --env-file bluegenes.env -v "$(pwd)"/tools:/tools -d --restart unless-stopped bluegenes
+
+This will create a `tools` folder in the current directory mounted as a docker bind mount. This is so your tools can be persisted when changing BlueGenes versions and to facilitate manual modification of tools.
 
 ### Dokku
 
@@ -183,6 +205,10 @@ Then, to start the application, execute the jar and pass in a [`config.edn` file
 
 For security reasons, the `config.edn` file used to execute the jar can be located anywhere, including your home directory.
 
+You can alternatively bundle `config/prod/config.edn` into the uberjar by including the prod profile:
+
+    lein with-profile prod uberjar
+
 
 ### Launching your uberjar with InterMine
 
@@ -203,19 +229,20 @@ To deploy a compiled JAR to Clojars, simply use the `deploy` alias which automat
 
 ### Releasing a new version
 
-The release process is a combination of the above commands, with some additional steps. Generally, you'll want to do the following.
-
 1. Update the version number in **project.clj**.
-2. Commit this change and tag it using `git tag -a v1.0.0 -m "Release v1.0.0"`, replacing *1.0.0* with your version number.
-3. Push your commit and tag it using `git push origin` followed by `git push origin v1.0.0` (again, replace *1.0.0* with your version number). Make sure that you push to the intermine repository, not just your fork!
-4. Deploy a new uberjar to Clojars with `lein deploy`.
-5. Push a new docker image to dockerhub.
+2. Don't forget to add the new version with notes to **CHANGELOG.md**.
+3. Commit this change and tag it using `git tag -a v1.0.0 -m "Release v1.0.0"`, replacing *1.0.0* with your version number.
+4. Push your commit and tag using `git push origin` followed by `git push origin v1.0.0` (again, replace *1.0.0* with your version number). Make sure that you push to the intermine repository, not just your fork!
+5. Deploy a new uberjar to Clojars with `lein deploy`.
+6. Push a new docker image to dockerhub (before pushing, you'll probably want to quickly test it locally).
     1. `lein uberjar`
     2. `docker build -t bluegenes .`
-    3. `docker tag bluegenes intermine/bluegenes:latest`
-    4. `docker tag bluegenes intermine/bluegenes:1.0.0` (remember to use your correct version number)
-    5. `docker push intermine/bluegenes`
-6. Deploy the latest release to dokku with `git push dokku dev:master`.
+    3. `docker tag bluegenes intermine/bluegenes:1.0.0` (remember to use your correct version number)
+    4. `docker tag bluegenes intermine/bluegenes:latest`
+    5. `docker push intermine/bluegenes:1.0.0`
+    6. `docker push intermine/bluegenes:latest`
+7. Deploy the latest release to dokku with `git push dokku dev:master`.
+8. [Draft a new Github release using the newly pushed tag](https://github.com/intermine/bluegenes/tags). It would be a good idea to follow the structure of previous releases; leave the title blank, and copy the description from what you added to the changelog. It's also useful to include links to the Clojars and Docker Hub releases.
 
 # Troubleshooting
 

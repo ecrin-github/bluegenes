@@ -1,7 +1,6 @@
 (ns bluegenes.pages.home.subs
-  (:require [re-frame.core :refer [reg-sub]]
-            [clojure.string :as str]
-            [bluegenes.events.blog :refer [get-rss-from-db]]))
+  (:require [re-frame.core :refer [reg-sub subscribe]]
+            [clojure.string :as str]))
 
 (reg-sub
  :home/root
@@ -64,9 +63,21 @@
  (fn [[active-preview-mine mines sorted-mines]]
    (get mines active-preview-mine (-> sorted-mines rand-nth val))))
 
-;; Be wary that this can return `false`, which many seq functions throw on.
 (reg-sub
- :home/latest-posts
- (fn [db]
-   (let [rss (get-rss-from-db db)]
-     (get-in db [:cache :rss rss]))))
+ :home/customisations
+ :<- [:current-mine/customisation]
+ (fn [custom]
+   (:homepage custom)))
+
+(reg-sub
+ :home/customisation
+ :<- [:home/customisations]
+ (fn [home [_ kw]]
+   (get home kw)))
+
+(reg-sub
+ :home/custom-cta
+ (fn [_]
+   (subscribe [:home/customisation :cta]))
+ (fn [cta]
+   cta))

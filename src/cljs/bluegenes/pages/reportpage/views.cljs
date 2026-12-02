@@ -14,8 +14,10 @@
             [bluegenes.route :as route]
             [bluegenes.components.viz.views :as viz]
             [bluegenes.components.icons :refer [icon icon-comp]]
+            [bluegenes.pages.regions.utils :refer [strand-cell]]
             [clojure.string :as str]
             [bluegenes.components.bootstrap :refer [poppable]]
+            [bluegenes.utils :refer [encode-file]]
             [oops.core :refer [ocall oget]]
             [goog.functions :refer [debounce]]))
 
@@ -165,22 +167,16 @@
      [poppable {:data "Perform a search of this region"
                 :children value}]]]])
 
-(defn encode-file
-  "Encode a stringified text file such that it can be downloaded by the browser.
-  Results must be stringified - don't pass objects / vectors / arrays / whatever."
-  [data filetype]
-  (ocall js/URL "createObjectURL"
-         (js/Blob. (clj->js [data])
-                   {:type (str "text/" filetype)})))
-
 (defn fasta-download []
   (let [id           (subscribe [::subs/fasta-identifier])
         fasta        (subscribe [::subs/fasta])
         download-ref (atom nil)
-        download!    #(let [el @download-ref]
-                        (ocall el :setAttribute "href" (encode-file @fasta "fasta"))
+        download!    #(let [el @download-ref
+                            url (encode-file @fasta "fasta")]
+                        (ocall el :setAttribute "href" url)
                         (ocall el :setAttribute "download" (str @id ".fasta"))
-                        (ocall el :click))]
+                        (ocall el :click)
+                        (ocall js/window.URL :revokeObjectURL url))]
     (fn []
       [:<>
        [:a.hidden-download {:download "download" :ref (fn [el] (reset! download-ref el))}]
@@ -227,22 +223,47 @@
            [:pre.fasta-sequence fasta]]]]
         [fasta-download]])]))
 
-(defn anchor-if-url [x]
-  (if (string? x)
-    (let [s (str/trim x)]
-      (if (re-matches #"https?://[^\s]*" s)
-        [:a {:href s :target "_blank"} s]
-        x))
-    x))
+(defn anchor-if-url [x ?limit]
+  (let [limited (cond-> (str x)
+                  ?limit (-> (subs 0 ?limit)
+                             (str "...")))]
+    (if (string? x)
+      (let [s (str/trim x)]
+        (if (re-matches #"https?://[^\s]*" s)
+          [:a {:href s :target "_blank"}
+           limited]
+          limited))
+      limited)))
+
+(let [limit 200]
+  (defn summary-cell []
+    (let [show-more* (r/atom false)]
+      (fn [cell]
+        (let [too-long? (< limit (-> cell second str count))
+              cell-header (-> cell first (str/split " > ") last)
+              ?limit (when (and too-long? (not @show-more*)) limit)
+              cell-value (-> cell second (or "N/A") (anchor-if-url ?limit))]
+          [:<>
+           [:div.report-table-cell.report-table-header
+            cell-header]
+           [:div.report-table-cell
+            cell-value
+            (when too-long?
+              [:button.btn.btn-link.show-more-button
+               {:on-click #(swap! show-more* not)}
+               (if @show-more* "Show less" "Show more")])]])))))
 
 (defn summary []
   (let [{:keys [columnHeaders results]} @(subscribe [::subs/report-summary])
         fasta               @(subscribe [::subs/fasta])
         chromosome-location @(subscribe [::subs/chromosome-location])
         fasta-length        @(subscribe [::subs/fasta-length])
+        strand              @(subscribe [::subs/strand])
         entries (->> (concat (sort-by key (filter val (zipmap columnHeaders (first results))))
                              (when (not-empty chromosome-location)
                                [^{:type :location} ["Chromosome Location" chromosome-location]])
+                             (when strand
+                               [["Strand" (strand-cell strand)]])
                              (when fasta
                                [^{:type :fasta} ["Sequence Length" fasta-length]]))
                      (partition-all 2))]
@@ -257,11 +278,7 @@
                      (case meta-type
                        :location [summary-location cell]
                        :fasta [summary-fasta cell]
-                       [:<>
-                        [:div.report-table-cell.report-table-header
-                         (-> cell key (str/split " > ") last)]
-                        [:div.report-table-cell
-                         (-> cell val (or "N/A") anchor-if-url)]])))))
+                       [summary-cell cell])))))
      [:div.hidden-lg.sidebar-collapsed
       [sidebar/main]]]))
 

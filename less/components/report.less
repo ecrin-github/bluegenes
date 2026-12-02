@@ -110,6 +110,14 @@
         padding: @spacer/2 @spacer;
         font-weight: 400;
         overflow-wrap: break-word;
+
+        .show-more-button {
+            display: inline;
+            margin: 0;
+            padding: 0;
+            padding-left: 0.5*@spacer;
+            color: @highlight-color;
+        }
     }
 
     &-link {
@@ -313,6 +321,10 @@
                     padding: @spacer/4 @spacer/2;
 
                     p { padding: 0; }
+
+                    input {
+                        max-width: 100%;
+                    }
                 }
 
                 .dropdown-menu-sidebar {
@@ -381,6 +393,11 @@
                     display: inline-block;
                     white-space: normal;
                     margin-right: @spacer/2;
+
+                    .icon {
+                        margin-left: @spacer/4;
+                        fill: @visible-gray;
+                    }
                 }
 
                 img {

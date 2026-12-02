@@ -69,7 +69,7 @@
                 [:div.col-md-6
                  [:h4 [:svg.icon.icon-history [:use {:xlinkHref "#icon-history"}]] " Recently Created"]
                  [im-lists
-                  :lists (take 5 (sort-by :timestamp filtered-lists))
+                  :lists (take 5 (sort-by :timestamp > filtered-lists))
                   :on-change on-change]]
                 [:div.col-md-6
                  [:h4 [:svg.icon.icon-sort-alpha-asc [:use {:xlinkHref "#icon-sort-alpha-asc"}]] " All Lists"]
@@ -80,4 +80,4 @@
                [:div.container-fluid
                 [:h4 (str "No suitable lists containing \"" @text-filter-atom "\"")]])]
             [:div.container-fluid
-             [:h4 (str "No lists available of type " (name restrict-type))]])]]))))
+             [:h4 (str "No lists available of type " (some-> restrict-type name))]])]]))))

@@ -246,19 +246,20 @@
             [icon "folder-open-item"]
             [icon "folder-item"])]]]
        [:div.lists-col
-        [:input {:type "checkbox"
-                 :disabled (= status "TO_UPGRADE")
-                 :checked is-selected
-                 :on-change #(dispatch [(if (oget % :target :checked)
-                                          :lists/select-list
-                                          :lists/deselect-list)
-                                        id])}]
-        [:span.list-icon
-         {:class (when is-new :new)}
-         (if is-new
-           [poppable {:data "This list was just created by you."
-                      :children [icon "list-item"]}]
-           [icon "list-item"])]])
+        [:label.list-actions
+         [:input {:type "checkbox"
+                  :disabled (= status "TO_UPGRADE")
+                  :checked is-selected
+                  :on-change #(dispatch [(if (oget % :target :checked)
+                                           :lists/select-list
+                                           :lists/deselect-list)
+                                         id])}]
+         [:span.list-icon
+          {:class (when is-new :new)}
+          (if is-new
+            [poppable {:data "This list was just created by you."
+                       :children [icon "list-item"]}]
+            [icon "list-item"])]]])
 
      [:div.lists-col
       [:div.list-detail
@@ -275,14 +276,15 @@
                 {:href (route/href ::route/results {:title title})}
                 title])
        [:span.list-size (str "[" size "]")]
-       (if authorized
+       (when authorized
          (if is-folder
            [icon "user-circle" nil ["authorized"]]
            [poppable {:data "This list is owned by you."
-                      :children [icon "user-circle" nil ["authorized"]]}])
+                      :children [icon "user-circle" nil ["authorized"]]}]))
+       (when (contains? (set tags) "im:public")
          (if is-folder
            [icon "globe"]
-           [poppable {:data "This list is not owned by you. You will not be able to edit or delete it, but you can still copy it or use it for set operations."
+           [poppable {:data "This is a public list, visible to all users whether logged in or not. Users that do not own it can still make a copy or use it for set operations."
                       :children [icon "globe"]}]))]
       [:p.list-description description]]
 

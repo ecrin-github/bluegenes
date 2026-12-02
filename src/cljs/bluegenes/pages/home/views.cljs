@@ -2,33 +2,41 @@
   (:require [re-frame.core :refer [subscribe dispatch]]
             [reagent.core :as r]
             [bluegenes.route :as route]
-            [bluegenes.components.icons :refer [icon]]
+            [bluegenes.components.icons :refer [icon icon-comp]]
             [bluegenes.components.navbar.nav :refer [mine-icon]]
             [bluegenes.components.search.typeahead :as search]
             [clojure.string :as str]
-            [bluegenes.utils :refer [ascii-arrows ascii->svg-arrows md-paragraph md-element]]
-            [goog.string :as gstring]
-            [cljs-time.format :as time-format]
-            [cljs-time.coerce :as time-coerce]
-            [oops.core :refer [oget]]))
+            [bluegenes.utils :refer [ascii-arrows ascii->svg-arrows md-paragraph md-element
+                                     get-mine-ns get-mine-url]]
+            [oops.core :refer [oget]]
+            [bluegenes.components.bootstrap :refer [poppable]]
+            [bluegenes.config :refer [server-vars]]))
 
 (defn mine-intro []
   (let [mine-name @(subscribe [:current-mine-human-name])
         description @(subscribe [:current-mine/description])
-        notice @(subscribe [:current-mine/notice])]
+        notice @(subscribe [:current-mine/notice])
+        release @(subscribe [:current-mine/release])]
     [:div.row.section.mine-intro
      [:div.col-xs-10.col-xs-offset-1
-      [:h2.text-center.text-uppercase.mine-name mine-name]
-      [:div.mine-description
-       (md-paragraph description)]
+      (when-not @(subscribe [:home/customisation :hideMineIntro])
+        [:<>
+         [:h1.text-center.mine-name mine-name]
+         [:div.mine-release
+          ;; Only prepend 'v' if release starts with a digit.
+          (cond->> release
+            (some->> release (re-find #"^\d")) (str "v"))]
+         [:div.mine-description
+          (md-paragraph description)]])
       (when notice
         [:div.well.well-sm.well-warning.text-center
          [md-element notice]])
-      [:div.search
-       [search/main]
-       [:div.search-info
-        [icon "info"]
-        [:span "Genes, proteins, pathways, ontology terms, authors, etc."]]]]]))
+      (when-not @(subscribe [:home/customisation :hideSearch])
+        [:div.search
+         [search/main]
+         [:div.search-info
+          [icon "info"]
+          [:span "Studies, protocols, conditions, publications, interventions, etc."]]])]]))
 
 (defn template-queries []
   (let [categories @(subscribe [:templates-by-popularity/all-categories])
@@ -38,7 +46,7 @@
     [:div.row.section
      [:div.col-xs-12
       [:h2.text-center "Go by Most Popular Queries"]]
-     [:div.col-xs-12.template-preview
+     [:div.col-xs-12.template-preview.section
       [:ul.nav.nav-tabs.template-tabs
        (doall
         (for [category categories]
@@ -53,74 +61,67 @@
           [:li
            (into [:a {:href (route/href ::route/template {:template name})}]
                  (if (ascii-arrows title)
-                   (ascii->svg-arrows title :max-length 35)
+                   (ascii->svg-arrows title)
                    [[:span title]]))]))]
       [:a.more-queries {:href (route/href ::route/templates)}
        "More queries here"]]]))
 
-(def post-time-formatter (time-format/formatter "MMMM d, Y"))
+(defn convert-custom-cta
+  "Convert the custom CTA format used in web.properties to the one used for rendering."
+  [{:keys [label text]
+    route-value :route dispatch-value :dispatch url-value :url}]
+  {:label label
+   :props (cond
+            route-value {:href (route/href (keyword "bluegenes.route" route-value))}
+            dispatch-value {:on-click #(dispatch [(keyword dispatch-value)])
+                            :role "button"}
+            url-value {:href url-value
+                       :target "_blank"})
+   :body (md-paragraph text)})
 
-(defn latest-news []
-  (let [posts (take 3 (or @(subscribe [:home/latest-posts]) nil))]
-    (if (empty? posts)
-      [:p "Latest news from the InterMine community."]
-      (into [:ul.latest-news]
-            (for [{:keys [title link pubDate description]} posts]
-              [:li
-               [:span (time-format/unparse post-time-formatter
-                                           (time-coerce/from-string pubDate))]
-               [:a {:href link :target "_blank"} title]
-               [:p (-> description gstring/unescapeEntities str/trim (subs 0 100))]])))))
+;; This MUST be a function, as otherwise `route/href` would get invoked when
+;; the namespace is required, which depends on a subscription which might not
+;; be registered in time, causing a crash.
+(defn default-cta []
+  ;; [{:label "Analyse data"
+  ;;   :props {:href (route/href ::route/upload)}
+  ;;   :body [:p [:strong "Upload"] " your own sets of genes, proteins, transcripts or other data type to analyse against the integrated data."]}
+   [{:label "Browse sources"
+    :props {:on-click #(dispatch [:home/query-data-sources])
+            :role "button"}
+    :body [:p "Browse the full set of data available including versions, publications and links to the " [:strong "original data"] "."]}
+   {:label "Build your own query"
+    :props {:href (route/href ::route/querybuilder)}
+    :body [:p "The " [:strong "Query Builder"] " allows you to select and combine data classes, apply filters and configure the result table.  For a full set of pre-built searches, see the " [:a {:href (route/href ::route/templates)} "Templates"] "."]}
+   {:label "Tutorials"
+    :props {:href "http://intermine.org/intermine-user-docs/"
+            :target "_blank"}
+    :body [:p "Learn more about InterMine and how to search and analyse the data with a comprehensive set of " [:strong "written and video tutorials"] ".  Please " [:a {:on-click #(dispatch [:home/scroll-to-feedback]) :role "button"} "contact us"] " if you can’t find what you need!"]}
+   {:label "Web services"
+    :props {:href "http://intermine.org/im-docs/docs/web-services/index"
+            :target "_blank"}
+    :body [:p "The " [:strong "InterMine API"] " has language bindings for Perl, Python, Ruby and Java, allowing you to easily run queries directly from scripts.  All queries available in the user interface can also be run through the API with results being returned in a number of formats."]}
+   {:label "Submit feedback"
+    :props {:on-click #(dispatch [:home/scroll-to-feedback])
+            :role "button"}
+    :body [:p [:strong "Contact us"] " with problems, comments, suggestions and any other queries."]}])
 
 (defn call-to-action []
-  [:div.row.section.grid ;; Without grid class the 3rd row won't be on the same row.
-   ;; This isn't official bootstrap, so I can only imagine Gridlex is messing with things.
-   [:div.col-xs-12.col-sm-5.cta-block
-    [:a.btn.btn-home
-     {:href (route/href ::route/upload)}
-     "Analyse data"]
-    [:p [:strong "Upload"] " your own sets of genes, proteins, transcripts or other data type to analyse against the integrated data."]]
-   [:div.col-xs-12.col-sm-5.col-sm-offset-2.cta-block
-    [:a.btn.btn-home
-     {:on-click #(dispatch [:home/query-data-sources])
-      :role "button"}
-     "Browse sources"]
-    [:p "Browse the full set of data available including versions, publications and links to the " [:strong "original data"] "."]]
-   [:div.col-xs-12.col-sm-5.cta-block
-    [:a.btn.btn-home
-     {:href (route/href ::route/querybuilder)}
-     "Build your own query"]
-    [:p "The " [:strong "Query Builder"] " allows you to select and combine data classes, apply filters and configure the result table.  For a full set of pre-built searches, see the " [:a {:href (route/href ::route/templates)} "Templates"] "."]]
-   [:div.col-xs-12.col-sm-5.col-sm-offset-2.cta-block
-    [:a.btn.btn-home
-     {:href "http://intermine.org/intermine-user-docs/"
-      :target "_blank"}
-     "Tutorials"]
-    [:p "Learn more about InterMine and how to search and analyse the data with a comprehensive set of " [:strong "written and video tutorials"] ".  Please " [:a {:on-click #(dispatch [:home/scroll-to-feedback]) :role "button"} "contact us"] " if you can’t find what you need!"]]
-   [:div.col-xs-12.col-sm-5.cta-block
-    [:a.btn.btn-home
-     {:href "http://intermine.org/im-docs/docs/web-services/index"
-      :target "_blank"}
-     "Web services"]
-    [:p "The " [:strong "InterMine API"] " has language bindings for Perl, Python, Ruby and Java, allowing you to easily run queries directly from scripts.  All queries available in the user interface can also be run through the API with results being returned in a number of formats."]]
-   [:div.col-xs-12.col-sm-5.col-sm-offset-2.cta-block
-    [:a.btn.btn-home
-     {:on-click #(dispatch [:home/scroll-to-feedback])
-      :role "button"}
-     "Submit feedback"]
-    [:p [:strong "Contact us"] " with problems, comments, suggestions and any other queries."]]
-   [:div.col-xs-12.col-sm-5.cta-block
-    [:a.btn.btn-home
-     {:href @(subscribe [:current-mine/news])
-      :target "_blank"}
-     "What's new"]
-    [latest-news]]
-   [:div.col-xs-12.col-sm-5.col-sm-offset-2.cta-block
-    [:a.btn.btn-home
-     {:href @(subscribe [:current-mine/citation])
-      :target "_blank"}
-     "Cite us"]
-    [:p "Please help us to maintain funding: if we have helped your research please remember to cite us in your publications."]]])
+  (let [custom-cta @(subscribe [:home/custom-cta])
+        cta (if (seq custom-cta)
+              (map convert-custom-cta custom-cta)
+              (default-cta))
+        mine-name @(subscribe [:current-mine-human-name])]
+    [:<>
+     [:div.row.section
+      [:div.col-xs-12 [:h2.text-center (str "Explore " mine-name)]]]
+     (into [:div.row.section.grid] ;; Without grid class the 3rd row won't be on the same row.
+           ;; This isn't official bootstrap, so I can only imagine Gridlex is messing with things.
+           (for [[index {:keys [label props body]}] (map-indexed vector cta)]
+             [:div.col-xs-12.col-sm-5.cta-block
+              {:class (when (odd? index) :col-sm-offset-2)}
+              [:a.btn.btn-home props label]
+              body]))]))
 
 (defn mine-selector-filter []
   (let [all-neighbourhoods @(subscribe [:home/all-registry-mine-neighbourhoods])
@@ -155,17 +156,11 @@
      [:span (or name "default")]
      [icon "plus" nil [:pull-right]]]))
 
-(defn get-mine-ns
-  "Return the mine namespace as a keyword.
-  Handles both mines from the registry and config."
-  [mine]
-  (if (contains? mine :namespace)
-    (keyword (:namespace mine))
-    (:id mine)))
-
 (defn mine-selector-preview []
   (let [{:keys [description name] :as preview-mine} @(subscribe [:home/preview-mine])
-        mine-ns (get-mine-ns preview-mine)]
+        mine-ns (get-mine-ns preview-mine)
+        external? (or (:external? preview-mine)
+                      (contains? @(subscribe [:registry-external]) mine-ns))]
     [:div.col-xs-10.col-xs-offset-1.col-sm-offset-0.col-sm-3.mine-preview
      {:style {:color (get-fg-color preview-mine)
               :background-color (get-bg-color preview-mine)}}
@@ -173,13 +168,27 @@
      (md-paragraph description)
      [:div.preview-image
       [mine-icon preview-mine :class "img-responsive"]]
-     [:button.btn.btn-block
-      {:on-click (fn [_]
-                   (dispatch [::route/navigate ::route/home {:mine mine-ns}])
-                   (dispatch [:scroll-to-top]))
-       :style {:color (get-fg-color preview-mine)
-               :background-color (get-bg-color preview-mine)}}
-      (str "Switch to " name)]]))
+     (if external?
+       [poppable
+        {:data (if (:external? preview-mine)
+                 "This mine has been configured to open in a new tab."
+                 "This mine will open in a new tab as it's incompatible due to either running an InterMine API version below 27 or being only available through unsecured HTTP when BlueGenes is accessed through HTTPS.")
+         :options {:data-placement "bottom"}
+         :children [:a.btn.btn-block
+                    {:target "_blank"
+                     :href (get-mine-url preview-mine)
+                     :style {:fill (get-fg-color preview-mine)
+                             :color (get-fg-color preview-mine)
+                             :background-color (get-bg-color preview-mine)}}
+                    (str "Open " name)
+                    [icon "external"]]}]
+       [:button.btn.btn-block
+        {:on-click (fn [_]
+                     (dispatch [::route/navigate ::route/home {:mine mine-ns}])
+                     (dispatch [:scroll-to-top]))
+         :style {:color (get-fg-color preview-mine)
+                 :background-color (get-bg-color preview-mine)}}
+        (str "Switch to " name)])]))
 
 (defn mine-selector []
   (let [mines @(subscribe [:home/mines-by-neighbourhood])
@@ -227,17 +236,25 @@
                      [icon "checkmark"]
                      [:h3 "Thank you!"]
                      [:p "Your feedback has been submitted."]]
-           [:div.col-xs-12.col-sm-10.col-sm-offset-1.col-md-8.col-md-offset-2.feedback
-            [:input.form-control
-             {:type "email"
-              :placeholder "Your email (optional)"
-              :value @email*
-              :on-change #(reset! email* (oget % :target :value))}]
-            [:textarea#feedbackform.form-control
-             {:placeholder "Your feedback here"
-              :rows 5
-              :value @text*
-              :on-change #(reset! text* (oget % :target :value))}]
+           [:div.col-xs-12.feedback.section
+            [:div.floating-label-field
+             [:input.form-control
+              {:type "email"
+               :id "feedback-email"
+               ;; A non-empty placeholder is required for the
+               ;; `:placeholder-shown` CSS pseudo-class (used to float the
+               ;; label above) to work.
+               :placeholder " "
+               :value @email*
+               :on-change #(reset! email* (oget % :target :value))}]
+             [:label {:for "feedback-email"} "Your email (optional)"]]
+            [:div.floating-label-field
+             [:textarea#feedbackform.form-control
+              {:placeholder " "
+               :rows 5
+               :value @text*
+               :on-change #(reset! text* (oget % :target :value))}]
+             [:label {:for "feedbackform"} "Your feedback here"]]
             [:button.btn.btn-block
              {:on-click #(dispatch [:home/submit-feedback @email* @text*])}
              "Submit"]
@@ -252,18 +269,30 @@
      [:div.row.row-center-cols
       [:div.col-xs-4
        [:a {:href url :target "_blank"}
-        [:img.img-responsive
-         {:src image}]]]
+        (if (string? image)
+          [:img.img-responsive
+           {:src image}]
+          image)]]
       [:div.col-xs-8
        (md-paragraph text)]]]
     [:div.col-xs-4
      [:a {:href url :target "_blank"}
-      [:img.img-responsive
-       {:src image}]]]))
+      (if (string? image)
+        [:img.img-responsive
+         {:src image}]
+        image)]]))
 
 (def credits-intermine
-  [{:text "[InterMine](http://intermine.org/) has been developed principally through support of the [Wellcome Trust](https://wellcome.ac.uk/). Complementary projects have been funded by the [NIH/NHGRI](https://www.nih.gov/) and the [BBSRC](https://bbsrc.ukri.org/)."
-    :image "/images/intermine-logo.png"
+  [{:text "The [InterMine](http://intermine.org/) integrated data warehouse has been developed principally through support of the [Wellcome Trust](https://wellcome.ac.uk/). Complementary projects have been funded by the [NIH/NHGRI](https://www.nih.gov/) and the [BBSRC](https://bbsrc.ukri.org/)."
+    :image (str (:bluegenes-deploy-path @server-vars) "/images/intermine-logo.png")
+    :url "http://intermine.org/"}
+   {:text "The [BlueGenes](https://github.com/intermine/bluegenes) frontend for InterMine has been developed through the support of the [Wellcome Trust](https://wellcome.ac.uk/)."
+    ;; A fixed width (unlike the InterMine logo above, an <img> that shrinks
+    ;; via .img-responsive) doesn't fit the narrow .col-xs-4 this sits in on
+    ;; phone screens, and overflows onto the text next to it. max-width caps
+    ;; it on desktop while width:100% still lets it shrink on mobile.
+    :image [icon-comp "bluegenes-logo-text"
+            :style {:width "100%" :max-width 240 :height "auto" :aspect-ratio "295/30.307"}]
     :url "http://intermine.org/"}])
 
 (defn credits-fallback []
@@ -283,7 +312,7 @@
   (let [mine-name @(subscribe [:current-mine-human-name])
         entries @(subscribe [:current-mine/credits])
         all-entries (concat entries credits-intermine)]
-    [:div.row.section
+    [:div.row.section.credit
      [:div.col-xs-12
       [:h2.text-center (str mine-name " is made possible by")]]
      (when (empty? entries)
@@ -297,9 +326,9 @@
 (defn main []
   [:div.container.home
    [mine-intro]
-   [template-queries]
-   [call-to-action]
-   [mine-selector]
-   [external-tools]
-   [feedback]
-   [credits]])
+   (when-not @(subscribe [:home/customisation :hideTemplateQueries]) [template-queries])
+   (when-not @(subscribe [:home/customisation :hideCTA]) [call-to-action])
+   (when-not @(subscribe [:home/customisation :hideMineSelector]) [mine-selector])
+   (when-not @(subscribe [:home/customisation :hideAlternativeTools]) [external-tools])
+   (when-not @(subscribe [:home/customisation :hideFeedback]) [feedback])
+   (when-not @(subscribe [:home/customisation :hideCredits]) [credits])])

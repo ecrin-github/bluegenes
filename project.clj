@@ -4,7 +4,30 @@
       :out
       clojure.string/trim))
 
-(defproject org.intermine/bluegenes "1.0.0"
+(defn ?slurp
+  "Slurp that returns nil if file doesn't exist."
+  [f]
+  (try (slurp f) (catch java.io.FileNotFoundException _)))
+
+(defn ?read-string
+  "clojure.edn/read-string that returns nil instead of throwing."
+  [s]
+  (try (clojure.edn/read-string s) (catch Throwable _)))
+
+(def deploy-path
+  "Reads the :bluegenes-deploy-path key from envvar, config/dev/config.edn or
+  config/defaults/config.edn in order of decending precedence. This is only
+  used for development builds, which is why it doesn't cover all configuration
+  methods of yogthos/config."
+  (or (System/getenv "BLUEGENES_DEPLOY_PATH")
+      (some-> (or (?slurp "config/dev/config.edn")
+                  (?slurp "config/defaults/config.edn"))
+              ;; We don't want to throw here if something is wrong with the
+              ;; configs as it will get validated anyways when BlueGenes starts
+              ;; and with much better errors.
+              (?read-string) (:bluegenes-deploy-path))))
+
+(defproject org.intermine/bluegenes "1.4.5"
   :licence "LGPL-2.1-only"
   :description "Bluegenes is a Clojure-powered user interface for InterMine, the biological data warehouse"
   :url "http://www.intermine.org"
@@ -41,6 +64,9 @@
                  [metosin/ring-http-response "0.9.1"]
                  [metosin/muuntaja "0.6.7"]
 
+                 ; Email
+                 [com.draines/postal "2.0.5"]
+
                  ; Build tools
                  [yogthos/config "1.1.7"]
 
@@ -60,15 +86,10 @@
                  [com.taoensso/timbre "4.10.0"]
                  [com.fzakaria/slf4j-timbre "0.3.19"]
 
-                 ; Graphs
-                 [cljsjs/vega "5.9.0-0"]
-                 [cljsjs/vega-lite "4.0.2-0"]
-                 [cljsjs/vega-embed "6.0.0-0"]
-
                  ; Intermine Assets
-                 [org.intermine/imcljs "1.4.3"]
-                 [org.intermine/im-tables "0.13.0"]
-                 [org.intermine/bluegenes-tool-store "0.2.2"]]
+                 [org.intermine/imcljs "1.6.0"]
+                 [org.intermine/im-tables "0.15.0"]
+                 [org.intermine/bluegenes-tool-store "0.2.3"]]
 
   :deploy-repositories {"clojars" {:sign-releases false}}
   :codox {:language :clojurescript}
@@ -83,7 +104,9 @@
             ;; so they're accessible to config.
             [lein-environ "1.2.0"]]
 
-  :cljfmt {:indents {wait-for [[:inner 0]]}}
+  :cljfmt {:indents {wait-for [[:inner 0]]
+                     cond-> [[:inner 0]]
+                     cond->> [[:inner 0]]}}
 
   :aliases ~(let [compile-less ["npx" "lessc" "less/site.less" "resources/public/css/site.css"]
                   compile-less-prod (conj compile-less "-x")
@@ -103,7 +126,6 @@
                        ["with-profile" "prod" "run"]]
                "biotestmine" ["do" "build,"
                               ["with-profile" "biotestmine" "run"]]
-               "uberjar" ["with-profile" "prod" "uberjar"]
                "deploy" ["with-profile" "+uberjar" "deploy" "clojars"]
                "format" ["cljfmt" "fix"]
                "kaocha" ["with-profile" "kaocha" "run" "-m" "kaocha.runner"]
@@ -149,7 +171,8 @@
              :biotestmine {;; We'd prefer to have resource path config/defaults here, but for some reason that makes the envvars below not apply.
                            :env {:bluegenes-default-service-root "http://localhost:9999/biotestmine"
                                  :bluegenes-default-mine-name "Biotestmine"
-                                 :bluegenes-default-namespace "biotestmine"}}}
+                                 :bluegenes-default-namespace "biotestmine"
+                                 :bluegenes-additional-mines [{:root "https://www.flymine.org/flymine" :name "FlyMine" :namespace "flymine"}]}}}
 
   :cljsbuild {:builds {:dev {:source-paths ["src/cljs"]
                              :figwheel {:on-jsload "bluegenes.core/mount-root"}
@@ -157,7 +180,7 @@
                                         :optimizations :none
                                         :output-to "resources/public/js/compiled/app.js"
                                         :output-dir "resources/public/js/compiled"
-                                        :asset-path "/js/compiled"
+                                        :asset-path ~(str deploy-path "/js/compiled")
                                         :source-map-timestamp true
                                         :pretty-print true
                                         ;:parallel-build true

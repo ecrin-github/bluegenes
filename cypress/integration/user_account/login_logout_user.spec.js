@@ -23,8 +23,8 @@ describe(__filename, function() {
 			.contains('Login')
 		 	.click();
     cy.get(".logon.dropdown").click();
-    cy.get(".logon.dropdown").contains('Logout').click();
-	cy.get('.main-nav').should('to.contain', 'LOGIN');
+    cy.get(".logon.dropdown").contains('Logout').click({ force: true });
+	cy.get('.main-nav').should('to.contain', 'Login');
 	});
 
 	it("it ensures password is not empty", function() {

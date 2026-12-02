@@ -59,14 +59,13 @@
 
 (reg-event-fx
  ::resolve-identifiers
- (fn [{db :db} [_ body]]
+ (fn [{db :db} [_ {:keys [type extra] :as body}]]
    (let [service (get-in db [:mines (get db :current-mine) :service])]
      {:db (-> db
               (assoc-in [:idresolver :stage :view] :review)
-              (assoc-in [:idresolver :stage :options :review-tab] :matches)
               (update :idresolver dissoc :response :error))
       :im-chan {:chan (fetch/resolve-identifiers service body)
-                :on-success [::store-identifiers]
+                :on-success [::store-identifiers type extra]
                 :on-failure [::resolve-identifiers-failure]}})))
 
 (reg-event-db
@@ -95,13 +94,12 @@
 (reg-event-fx
  ::store-identifiers
  (datetime)
- (fn [{db :db now :datetime} [_ response]]
-   (let [{:keys [type organism]} (get-in db [:idresolver :stage :options])]
-     {:db (-> db
-              (assoc-in [:idresolver :response] response)
-              (assoc-in [:idresolver :stage :view] :review)
-              (assoc-in [:idresolver :save :list-name]
-                        (default-list-name type organism now)))})))
+ (fn [{db :db now :datetime} [_ type extra response]]
+   {:db (-> db
+            (assoc-in [:idresolver :response] response)
+            (assoc-in [:idresolver :stage :view] :review)
+            (assoc-in [:idresolver :save :list-name]
+                      (default-list-name type extra now)))}))
 
 (reg-event-db
  ::set-view
@@ -176,9 +174,9 @@
 (reg-event-fx
  ::upgrade-list-success
  (fn [{db :db} [_ list-name _res]]
-   {:dispatch-n [; Re-fetch our lists so that it shows in Lists page
-                 [:assets/fetch-lists]
-                 [::route/navigate ::route/results {:title list-name}]]}))
+   {:dispatch ;; Re-fetch our lists so that it shows in Lists page.
+    [:assets/fetch-lists
+     [::route/navigate ::route/results {:title list-name}]]}))
 
 (reg-event-fx
  ::upgrade-list-failure
@@ -232,7 +230,9 @@
                              :select summary-fields
                              :where [{:path object-type
                                       :op "IN"
-                                      :value list-name}]}}]]})))
+                                      :value list-name}]}}]
+                   ; Clear upload page state
+                   ^:flush-dom [::reset]]})))
 
 (reg-event-fx
  ::save-list-failure
@@ -245,42 +245,39 @@
                 :timeout 10000
                 :style "danger"}]}))
 
-(defn validate-default-organism [db mine-details]
-  " this handles the fact that a mine could be misconfigured
-    and might return an organism that isn't present
-    in the list. Learned from the school of hard knocks, aka
-    beta humanmine"
+(defn validate-default-organism
+  "This handles the fact that a mine could be misconfigured and might return
+  an organism that isn't present in the list. Learned from the school of hard
+  knocks, aka beta humanmine"
+  [db default-organism]
+  (or
+    ;;return the default if it exists in the dropdown, making sure to use shortName as default-organism may be the long name.
+   (some (fn [org]
+           (when (or (= default-organism (:shortName org))
+                     (= default-organism (:name org)))
+             (:shortName org)))
+         (get-in db [:cache :organisms]))
+    ;;if the default isn't preset, we default to "all", which is equivalent to
+    ;;sending a blank string for the organism value
+   ""))
 
-  (let [default-organism (:default-organism mine-details)
-        all-organisms (get-in db [:cache :organisms])
-        all-organism-shortnames
-        (reduce (fn [new-vector single-organism]
-                  (conj new-vector (:shortName single-organism)))
-                #{} all-organisms)]
-    (if (contains? all-organism-shortnames default-organism)
-      ;;return the default if it exists in the dropdown
-      default-organism
-      ;;if the default isn't preset, we default to "all", which is equivalent to
-      ;;sending a blank string for the organism value
-      "")))
-
-(reg-event-db
+(reg-event-fx
  ::reset
- (fn [db [_ example-type example-text]]
+ (fn [{db :db} [_ {example-type :type example-text :text} navigate?]]
    (let [mine-details (get-in db [:mines (get db :current-mine)])
-         organism (validate-default-organism db mine-details)]
-     (assoc db :idresolver
-            {:stage {:files nil
-                     :textbox example-text
-                     :options {:case-sensitive false
-                               :type (or example-type
-                                         (-> mine-details
-                                             :default-object-types first name))
-                               :organism organism}
-                     :status nil
-                     :flags nil}
-             :response nil
-             :error nil}))))
+         organism (validate-default-organism db (:default-organism mine-details))]
+     (cond-> {:db (assoc db :idresolver
+                         {:stage {:files nil
+                                  :textbox example-text
+                                  :options {:case-sensitive false
+                                            :type (or example-type
+                                                      (some-> mine-details :default-object-types first name))
+                                            :organism organism}
+                                  :status nil
+                                  :flags nil}
+                          :response nil
+                          :error nil})}
+       navigate? (assoc :dispatch [::route/navigate ::route/upload-step {:step "input"}])))))
 
 (reg-event-fx
  ::load-example
@@ -291,4 +288,19 @@
          [class-type example] (if-let [gene-example (:Gene ids)]
                                 [:Gene gene-example]
                                 (first ids))]
-     {:dispatch [::reset (name class-type) example]})))
+     {:dispatch [::reset {:type (name class-type)
+                          :text example}]})))
+
+(reg-event-fx
+ ::redirect-missing-resolution
+ (fn [{db :db} [_]]
+   (let [resolution-response (get-in db [:idresolver :response])
+         resolution-error (get-in db [:idresolver :error])
+         parsing? (= (get-in db [:idresolver :stage :status :action]) :parsing)
+         parsed? (boolean (get-in db [:idresolver :stage :flags :parsed]))]
+     (if (and (empty? resolution-response)
+              (empty? resolution-error)
+              (not parsing?)
+              (not parsed?))
+       {:dispatch [::route/navigate ::route/upload-step {:step "input"}]}
+       {}))))
