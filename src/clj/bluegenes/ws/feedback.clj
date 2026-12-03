@@ -51,8 +51,8 @@
                    {:headers {"Authorization" (str "Bearer " (get-token entra))
                               "Content-Type" "application/json"}
                     :body (json/generate-string
-                           (cond-> {:message
-                                    {:subject email-subject
+                           {:message
+                            (cond-> {:subject email-subject
                                      :body {:contentType "Text"
                                             :content (cond-> feedback
                                                        (not (str/blank? email))
@@ -61,8 +61,7 @@
                                             {:address contact-from-email}}
                                      :toRecipients [{:emailAddress
                                                      {:address contact-to-email}}]}
-                                    :saveToSentItems false}
-                             (not (str/blank? email)) (assoc :reply-to email)))}))))
+                              (not (str/blank? email)) (assoc :replyTo [{:emailAddress {:address email}}] :ccRecipients [{:emailAddress {:address email}}]))})}))))
 
 (defroutes routes
   (POST "/send" {:keys [params]} (send-contact-email params)))
