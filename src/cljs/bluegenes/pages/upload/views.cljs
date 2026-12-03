@@ -193,25 +193,16 @@
        :on-change (fn [organism]
                     (dispatch [::evts/update-option :organism organism]))}]]))
 
-;; Temporary restriction (ecrin-github/mdrmine#68): the full model has too
-;; many irrelevant classes for list upload right now.
-(def allowed-upload-classes [:Study :Publication])
-(def allowed-upload-class-names (set (map name allowed-upload-classes)))
-
 (defn select-type-option []
   (let [model (subscribe [:current-model])]
     (fn [type]
-      ;; `type` comes from app-db, set by a mine-wide default (e.g. "Gene")
-      ;; that knows nothing about the restriction above. If it's stale like
-      ;; that, correct it so the dropdown and the actual saved value agree.
-      (when (and type (not (contains? allowed-upload-class-names type)))
-        (dispatch [::evts/update-type @model (name (first allowed-upload-classes))]))
       [:div.form-group
        [:label "List type"]
        [im-controls/select-type
         {:value type
          :qualified? true
-         :allowed-classes allowed-upload-classes
+         ;; Temporary restriction (ecrin-github/mdrmine#68).
+         :allowed-classes evts/allowed-upload-classes
          :on-change (fn [type] (dispatch [::evts/update-type @model type]))}]])))
 
 (defn case-sensitive-option []

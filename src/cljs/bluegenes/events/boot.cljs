@@ -6,6 +6,7 @@
             [bluegenes.route :as route]
             [bluegenes.utils :as utils]
             [bluegenes.pages.lists.events :as lists]
+            [bluegenes.components.idresolver.events :as idresolver]
             [bluegenes.config :refer [server-vars init-vars read-default-ns]]
             [clojure.string :as str]
             [bluegenes.events.auth :refer [renamedLists->message]]))
@@ -579,7 +580,10 @@
                            (or (str/blank? identifiers) (str/blank? (:class data)))
                            "Class and externalids parameters need to be specified when linking in to upload page. You have been redirected to the home page."
                            (not (contains? classes (keyword (:class data))))
-                           "Invalid class specified when linking in to upload page. You have been redirected to the home page.")]
+                           "Invalid class specified when linking in to upload page. You have been redirected to the home page."
+                           ;; Temporary restriction (ecrin-github/mdrmine#68).
+                           (not (contains? idresolver/allowed-upload-class-names (:class data)))
+                           "This class isn't currently supported for list upload. You have been redirected to the home page.")]
                (if error
                  {:dispatch [:messages/add
                              {:markup [:span error]
