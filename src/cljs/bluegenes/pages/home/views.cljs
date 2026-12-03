@@ -85,7 +85,7 @@
 (defn default-cta []
   [{:label "Analyse data"
     :props {:href (route/href ::route/upload)}
-    :body [:p [:strong "Upload"] " your own sets of genes, proteins, transcripts or other data type to analyse against the integrated data."]}
+    :body [:p [:strong "Upload"] " your own sets of studies or publications to analyse against the integrated data."]}
    {:label "Browse sources"
     :props {:on-click #(dispatch [:home/query-data-sources])
             :role "button"}
