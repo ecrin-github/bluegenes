@@ -179,7 +179,12 @@
      [""
       {:name ::upload
        :controllers
-       [{:start #(dispatch [:set-active-panel :upload-panel])}]}]
+       [{:start #(do (dispatch [:set-active-panel :upload-panel])
+                      ;; Same normalization as /upload/input below, with the
+                      ;; same has-staged? guard so we don't wipe in-progress
+                      ;; work (e.g. clicking the homepage CTA while mid-flow).
+                      (when-not @(subscribe [:bluegenes.components.idresolver.subs/has-staged?])
+                        (dispatch [:bluegenes.components.idresolver.events/reset])))}]}]
      ["/:step"
       {:name ::upload-step
        :controllers
@@ -187,8 +192,15 @@
          :start (fn [{{:keys [step]} :path}]
                   (dispatch [:set-active-panel :upload-panel
                              {:step (keyword step)}])
-                  (when (= step "save")
-                    (dispatch [:bluegenes.components.idresolver.events/redirect-missing-resolution])))}]}]]
+                  (cond
+                    (= step "save")
+                    (dispatch [:bluegenes.components.idresolver.events/redirect-missing-resolution])
+                    ;; Same normalization as the bare /upload route above,
+                    ;; but only when genuinely starting fresh (not when
+                    ;; returning to "input" mid-flow, e.g. via back button).
+                    (and (= step "input")
+                         (not @(subscribe [:bluegenes.components.idresolver.subs/has-staged?])))
+                    (dispatch [:bluegenes.components.idresolver.events/reset])))}]}]]
     ["/upgrade"
      {:name ::upgrade
       :controllers

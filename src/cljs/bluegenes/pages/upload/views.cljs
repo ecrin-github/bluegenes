@@ -201,6 +201,8 @@
        [im-controls/select-type
         {:value type
          :qualified? true
+         ;; Temporary restriction (ecrin-github/mdrmine#68).
+         :allowed-classes evts/allowed-upload-classes
          :on-change (fn [type] (dispatch [::evts/update-type @model type]))}]])))
 
 (defn case-sensitive-option []
@@ -239,7 +241,9 @@
          [:div.input-info
           [:div.select-organism-and-list-type
            [select-type-option type]
-           [select-organism-option organism disable-organism?]
+           ;; Hidden for now (ecrin-github/mdrmine#68): Study and Publication
+           ;; never have an organism relationship, so this is always disabled.
+           ;; [select-organism-option organism disable-organism?]
            [case-sensitive-option case-sensitive]]
           [:div.identifier-input
            [:ul.nav.nav-tabs
@@ -286,7 +290,7 @@
               ;; example button, but do log to the console that there's a problm
               (if @example?
                 [:button.btn.btn-default.btn-raised
-                 {:on-click (fn [] (dispatch [::evts/load-example]))}
+                 {:on-click (fn [] (dispatch [::evts/load-example type]))}
                  "Show example"]
                 (.debug js/console
                         "No example button available due to missing or misconfigured example in the InterMine properties")))

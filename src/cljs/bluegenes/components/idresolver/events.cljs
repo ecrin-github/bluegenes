@@ -261,17 +261,33 @@
     ;;sending a blank string for the organism value
    ""))
 
+;; Temporary restriction (ecrin-github/mdrmine#68): the full model has too
+;; many irrelevant classes for list upload right now. Remove this and its
+;; uses below (and in upload/views.cljs and events/boot.cljs) once the
+;; upload page is adapted to handle the full model again.
+(def allowed-upload-classes [:Study :Publication])
+(def allowed-upload-class-names (set (map name allowed-upload-classes)))
+
 (reg-event-fx
  ::reset
  (fn [{db :db} [_ {example-type :type example-text :text} navigate?]]
    (let [mine-details (get-in db [:mines (get db :current-mine)])
-         organism (validate-default-organism db (:default-organism mine-details))]
+         model (get-in db [:mines (get db :current-mine) :service :model])
+         default-type (some-> mine-details :default-object-types first name)
+         requested-type (or example-type default-type)
+         ;; Fall back to an allowed class (and drop the now-mismatched
+         ;; example text, if any) when the requested one isn't permitted.
+         valid-type? (contains? allowed-upload-class-names requested-type)
+         type (if valid-type? requested-type (name (first allowed-upload-classes)))
+         has-organism? (contains? (path/relationships model type) :organism)
+         organism (when has-organism?
+                    (validate-default-organism db (:default-organism mine-details)))]
      (cond-> {:db (assoc db :idresolver
                          {:stage {:files nil
-                                  :textbox example-text
+                                  :textbox (when valid-type? example-text)
                                   :options {:case-sensitive false
-                                            :type (or example-type
-                                                      (some-> mine-details :default-object-types first name))
+                                            :type type
+                                            :disable-organism? (not has-organism?)
                                             :organism organism}
                                   :status nil
                                   :flags nil}
@@ -281,15 +297,26 @@
 
 (reg-event-fx
  ::load-example
- (fn [{db :db} [_]]
+ (fn [{db :db} [_ current-type]]
    (let [ids (get-in db [:mines (:current-mine db) :idresolver-example])
-         ;; Prioritise getting a :Gene example, but if it doesn't exist,
-         ;; just fall back to taking the first example.
-         [class-type example] (if-let [gene-example (:Gene ids)]
-                                [:Gene gene-example]
-                                (first ids))]
-     {:dispatch [::reset {:type (name class-type)
-                          :text example}]})))
+         ;; Only consider examples for classes that are currently allowed.
+         ;; Prefer an example matching whatever's currently selected, so the
+         ;; button doesn't silently switch the user to a different class;
+         ;; failing that, prioritise :Study, else take whichever comes first.
+         allowed-ids (select-keys ids allowed-upload-classes)
+         current-kw (some-> current-type keyword)
+         [class-type example] (cond
+                                 (contains? allowed-ids current-kw)
+                                 [current-kw (get allowed-ids current-kw)]
+
+                                 (:Study allowed-ids)
+                                 [:Study (:Study allowed-ids)]
+
+                                 :else
+                                 (first allowed-ids))]
+     {:dispatch [::reset (when class-type
+                          {:type (name class-type)
+                           :text example})]})))
 
 (reg-event-fx
  ::redirect-missing-resolution

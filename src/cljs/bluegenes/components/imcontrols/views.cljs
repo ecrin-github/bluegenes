@@ -62,11 +62,18 @@
 (defn select-type []
   (let [model        (subscribe [:current-model])
         current-mine (subscribe [:current-mine])]
-    (fn [{:keys [value on-change qualified?]}]
+    (fn [{:keys [value on-change qualified? allowed-classes]}]
       ; when qualified? is true, only show intermine object types
       ; that have class keys
+      ; when allowed-classes is supplied (a collection of class keywords),
+      ; both groups below are restricted to just those classes
       (let [{default-types :default-object-types
-             class-keys :class-keys} @current-mine]
+             class-keys :class-keys} @current-mine
+            default-types (if allowed-classes
+                            (filter (set allowed-classes) default-types)
+                            default-types)
+            classes (cond-> (:classes @model)
+                      allowed-classes (select-keys allowed-classes))]
         [:div.form-group
          [:select.form-control
           {:value (or value (some-> default-types first name) "")
@@ -77,7 +84,7 @@
              (map
               (fn [[class-kw {:keys [name displayName]}]]
                 [:option {:value name} displayName])
-              (sort-classes (select-keys (:classes @model) default-types))))
+              (sort-classes (select-keys classes default-types))))
             [:option {:value "" :disabled true} "---------------"])
           (into
            [:optgroup {:label "All classes"}]
@@ -86,7 +93,7 @@
               [:option {:value name} displayName])
             (sort-classes
              (apply dissoc
-                    (cond-> (:classes @model)
+                    (cond-> classes
                       qualified? (select-keys (keys class-keys)))
                     default-types))))]]))))
 

@@ -15,7 +15,10 @@
    :idresolver {:stage {:files nil
                         :textbox nil
                         :options {:case-sensitive false
-                                  :type "Gene"
+                                  ;; Temporary restriction (ecrin-github/mdrmine#68):
+                                  ;; "Gene" isn't in allowed-upload-classes, so default
+                                  ;; to an allowed class until the restriction is lifted.
+                                  :type "Study"
                                   :organism nil}
                         :status nil
                         :flags nil}
