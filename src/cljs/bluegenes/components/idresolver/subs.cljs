@@ -1,6 +1,7 @@
 (ns bluegenes.components.idresolver.subs
   (:require [re-frame.core :refer [reg-sub]]
-            [clojure.string :refer [blank?]]))
+            [clojure.string :refer [blank?]]
+            [bluegenes.components.idresolver.events :as evts]))
 
 (defn not-blank [s]
   (if-not (blank? s) s nil))
@@ -12,6 +13,13 @@
 (reg-sub ::textbox-identifiers
          (fn [db]
            (not-blank (get-in db [:idresolver :stage :textbox]))))
+
+;; True if the user already has something staged (files or typed text),
+;; used to avoid wiping in-progress work on re-navigation to /upload/input.
+(reg-sub ::has-staged?
+         (fn [db]
+           (boolean (or (not-empty (get-in db [:idresolver :stage :files]))
+                        (not-blank (get-in db [:idresolver :stage :textbox]))))))
 
 (reg-sub ::stage-options
          (fn [db]
@@ -87,9 +95,13 @@
       :other (count OTHER)})))
 
 ;;if the example doesn't exist, we don't want to show the "example"
-;; button to users. 
+;; button to users.
+;; Temporary restriction (ecrin-github/mdrmine#68): only count an example
+;; as available if it's for one of the currently allowed classes, otherwise
+;; the button appears but silently does nothing useful when clicked.
 (reg-sub
  ::example?
  (fn [db]
-   (let [current-mine (get db :current-mine)]
-     (some? (get-in db [:mines current-mine :idresolver-example])))))
+   (let [current-mine (get db :current-mine)
+         ids (get-in db [:mines current-mine :idresolver-example])]
+     (boolean (not-empty (select-keys ids evts/allowed-upload-classes))))))
