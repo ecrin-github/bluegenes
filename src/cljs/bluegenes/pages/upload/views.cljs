@@ -290,7 +290,7 @@
               ;; example button, but do log to the console that there's a problm
               (if @example?
                 [:button.btn.btn-default.btn-raised
-                 {:on-click (fn [] (dispatch [::evts/load-example]))}
+                 {:on-click (fn [] (dispatch [::evts/load-example type]))}
                  "Show example"]
                 (.debug js/console
                         "No example button available due to missing or misconfigured example in the InterMine properties")))

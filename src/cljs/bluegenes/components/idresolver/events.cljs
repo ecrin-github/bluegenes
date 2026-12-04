@@ -297,13 +297,22 @@
 
 (reg-event-fx
  ::load-example
- (fn [{db :db} [_]]
+ (fn [{db :db} [_ current-type]]
    (let [ids (get-in db [:mines (:current-mine db) :idresolver-example])
-         ;; Only consider examples for classes that are currently allowed;
-         ;; among those, prioritise :Study, else take whichever comes first.
+         ;; Only consider examples for classes that are currently allowed.
+         ;; Prefer an example matching whatever's currently selected, so the
+         ;; button doesn't silently switch the user to a different class;
+         ;; failing that, prioritise :Study, else take whichever comes first.
          allowed-ids (select-keys ids allowed-upload-classes)
-         [class-type example] (if-let [study-example (:Study allowed-ids)]
-                                 [:Study study-example]
+         current-kw (some-> current-type keyword)
+         [class-type example] (cond
+                                 (contains? allowed-ids current-kw)
+                                 [current-kw (get allowed-ids current-kw)]
+
+                                 (:Study allowed-ids)
+                                 [:Study (:Study allowed-ids)]
+
+                                 :else
                                  (first allowed-ids))]
      {:dispatch [::reset (when class-type
                           {:type (name class-type)
