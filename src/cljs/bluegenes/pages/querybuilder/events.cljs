@@ -509,11 +509,20 @@
  :qb/enhance-query-add-constraint
  (fn [{db :db} [_ view-vec]]
    (let [model (get-in db [:mines (:current-mine db) :service :model])
-         constraints (get-in db [:qb :im-query :where])]
+         constraints (get-in db [:qb :im-query :where])
+         joined-path (join "." view-vec)
+         ;; A new constraint on a class defaults to Lookup (see `constraint`'s
+         ;; render-time default), but with no on-change event to hook into
+         ;; since nothing was explicitly picked. Fetch its example here instead.
+         idx (count (get-in db (concat [:qb :enhance-query] (conj view-vec :constraints))))]
      {:db (update-in db [:qb :enhance-query] update-in (conj view-vec :constraints)
                      (comp vec conj) {:code nil :op nil :value nil})
-      :dispatch-n [[:cache/fetch-possible-values (join "." view-vec) model constraints]
-                   [:qb/fetch-possible-values view-vec]]})))
+      :dispatch-n (cond-> [[:cache/fetch-possible-values joined-path model constraints]
+                           [:qb/fetch-possible-values view-vec]]
+                    (im-path/class? model joined-path)
+                    (conj [:qb/fetch-lookup-example view-vec idx
+                           (name (im-path/class model joined-path))
+                           {:code nil :op "LOOKUP" :value nil}]))})))
 ;:dispatch [:qb/build-im-query]
 
 
