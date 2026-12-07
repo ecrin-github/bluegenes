@@ -6,7 +6,9 @@ COPY . .
 
 RUN apk update && \
     apk add openjdk11 leiningen git;
-ENV JAVA_HOME="/usr/lib/jvm/java-11-openjdk-amd64/"
+# No ENV JAVA_HOME override here: apk's openjdk11 puts `java` on PATH already,
+# and the Debian-style "-amd64" path previously hardcoded here doesn't exist
+# on this Alpine-based image, which broke `lein`'s own java invocation.
 
 RUN npm install;
 
