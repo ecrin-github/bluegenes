@@ -808,20 +808,39 @@
          model (:model service)
          query (assoc (get-in db [:qb :im-query])
                       :where template-constraints)
-         template-query (template->xml model template-details query)]
+         template-query (template->xml model template-details query)
+         ;; Auto-tag the template with its root class as an aspect, so it's
+         ;; categorizable without a manual trip to Admin. Public is opt-in
+         ;; via the checkbox, since that's a genuine visibility change.
+         tags (cond-> [(str "im:aspect:" (:from query))]
+                (:public? template-details) (conj "im:public"))]
      {:im-chan {:chan (save/template service template-query)
-                :on-success [:qb/save-template-success (:name template-details)]
+                :on-success [:qb/save-template-success (:name template-details) tags]
                 :on-failure [:qb/save-template-failure (:name template-details)]}})))
 
 (reg-event-fx
  :qb/save-template-success
- (fn [{db :db} [_ template-name _res]]
+ (fn [{db :db} [_ template-name tags _res]]
+   (let [service (get-in db [:mines (:current-mine db) :service])]
+     {:im-chan {:chan (save/template-add-tags service template-name tags)
+                :on-success [:assets/fetch-templates]
+                :on-failure [:qb/save-template-tags-failure template-name]}
+      :dispatch [:messages/add
+                 {:markup [:span "Saved template: "
+                           [:a {:href (route/href ::route/template {:template template-name})}
+                            template-name]]
+                  :style "success"}]})))
+
+(reg-event-fx
+ :qb/save-template-tags-failure
+ (fn [{db :db} [_ template-name res]]
    {:dispatch-n [[:assets/fetch-templates]
                  [:messages/add
-                  {:markup [:span "Saved template: "
-                            [:a {:href (route/href ::route/template {:template template-name})}
-                             template-name]]
-                   :style "success"}]]}))
+                  {:markup [:span [:strong "Template " [:em template-name] " was saved, but tagging it failed"] ". "
+                            (when-let [err (get-in res [:body :error])]
+                              [:code err])]
+                   :timeout 10000
+                   :style "warning"}]]}))
 
 ;; Also dispatch from :templates/undo-delete-template
 (reg-event-fx

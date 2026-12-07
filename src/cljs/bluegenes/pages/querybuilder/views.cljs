@@ -976,10 +976,12 @@
         title* (reagent/atom (or (:title @init-data) ""))
         description* (reagent/atom (or (:description @init-data) ""))
         comment* (reagent/atom (or (:comment @init-data) ""))
+        public?* (reagent/atom (boolean (:public? @init-data)))
         collect-inputs (fn [] {:name @name*
                                :title @title*
                                :description @description*
-                               :comment @comment*})
+                               :comment @comment*
+                               :public? @public?*})
         invalid? #(cond
                     (not (re-matches #"\w+" @name*)) "Invalid name. Must only consist of letters, numbers and underscores."
                     (string/blank? @title*) "Title cannot be left blank.")
@@ -1033,7 +1035,11 @@
            [inline-input
             :id "template-comment-input"
             :label "Comment:"
-            :state* comment*]]
+            :state* comment*]
+           [toggle
+            :label "Make public"
+            :value @public?*
+            :on-change #(swap! public?* not)]]
           (into [:div.col-xs-12.col-xl-6-workaround.template-constraints]
                 (for [[index const] (map-indexed vector @constraints*)
                        ;; Type constraints shouldn't be editable.
@@ -1058,7 +1064,8 @@
            {:on-click (fn []
                         (reset! error* nil)
                         (doseq [a [name* title* description* comment*]]
-                          (reset! a "")))}
+                          (reset! a ""))
+                        (reset! public?* false))}
            "Clear"]
           (when-let [err @error*]
             [:p.failure err])]])})))
