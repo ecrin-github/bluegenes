@@ -434,9 +434,11 @@
                                    :on-select-list (fn [c]
                                                      (dispatch [:qb/enhance-query-update-constraint path idx c])
                                                      (dispatch [:qb/enhance-query-build-im-query true]))
-                                   :on-change-operator (fn [x]
+                                   :on-change-operator (fn [{:keys [op value] :as x}]
                                                          (dispatch [:qb/enhance-query-update-constraint path idx x])
-                                                         (dispatch [:qb/enhance-query-build-im-query true]))
+                                                         (if (and (= op "LOOKUP") (string/blank? value))
+                                                           (dispatch [:qb/fetch-lookup-example path idx referenced-class x])
+                                                           (dispatch [:qb/enhance-query-build-im-query true])))
                                    :on-change (fn [c]
                                                 (dispatch [:qb/enhance-query-update-constraint path idx c]))
                                    :on-blur (fn [c]

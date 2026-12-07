@@ -545,6 +545,40 @@
        add-code? (update-in [:qb :constraint-logic] append-code (symbol (:code updated-constraint)))
        remove-code? (update-in [:qb :constraint-logic] remove-code (symbol (:code constraint)))))))
 
+;; When someone picks Lookup on a class, there's no sensible value to default
+;; to (unlike `=` on an attribute, where the field itself hints at what's
+;; expected). Fetch a real example of that class's key field instead of
+;; leaving the value blank with no indication of what's expected there.
+(reg-event-fx
+ :qb/fetch-lookup-example
+ (fn [{db :db} [_ path idx class-name orig-constraint]]
+   (let [service (get-in db [:mines (:current-mine db) :service])
+         class-keys (get-in db [:mines (:current-mine db) :class-keys])
+         key-field (->> (get class-keys (keyword class-name))
+                        (some (fn [{:keys [fieldNames]}]
+                                (when (= 1 (count fieldNames)) (first fieldNames)))))]
+     (if key-field
+       {:im-chan {:chan (fetch/rows service {:from class-name
+                                              :select [(str class-name "." key-field)]}
+                                     {:size 1})
+                  :on-success [:qb/fetch-lookup-example-success path idx orig-constraint]
+                  :on-failure [:qb/fetch-lookup-example-failure path idx]}}
+       ;; No single-field key to fetch an example for; leave value blank as before.
+       {:dispatch [:qb/enhance-query-build-im-query true]}))))
+
+(reg-event-fx
+ :qb/fetch-lookup-example-success
+ (fn [{db :db} [_ path idx orig-constraint res]]
+   (if-let [value (ffirst (:results res))]
+     {:dispatch-n [[:qb/enhance-query-update-constraint path idx (assoc orig-constraint :value (str value))]
+                   [:qb/enhance-query-build-im-query true]]}
+     {:dispatch [:qb/enhance-query-build-im-query true]})))
+
+(reg-event-fx
+ :qb/fetch-lookup-example-failure
+ (fn [{db :db} [_ path idx _res]]
+   {:dispatch [:qb/enhance-query-build-im-query true]}))
+
 (reg-event-db
  :qb/enhance-query-clear-query
  (fn [db]
