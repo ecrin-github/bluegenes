@@ -556,28 +556,28 @@
 
 ;; When someone picks Lookup on a class, there's no sensible value to default
 ;; to (unlike `=` on an attribute, where the field itself hints at what's
-;; expected). Fetch a real example of that class's key field instead of
-;; leaving the value blank with no indication of what's expected there.
+;; expected). Fetch a real example instead of leaving the value blank with no
+;; indication of what's expected there.
+;;
+;; Prefer a key field from /classkeys when the mine has one configured, since
+;; that's precisely what Lookup searches against; many mines (including this
+;; one) don't configure keys.xml at all though, so fall back to a blind
+;; attempt at `primaryIdentifier`, the InterMine convention most identifiable
+;; classes use. If a class has neither, on-failure just leaves it blank.
 (reg-event-fx
  :qb/fetch-lookup-example
  (fn [{db :db} [_ path idx class-name orig-constraint]]
    (let [service (get-in db [:mines (:current-mine db) :service])
          class-keys (get-in db [:mines (:current-mine db) :class-keys])
-         key-field (->> (get class-keys (keyword class-name))
-                        (some (fn [{:keys [fieldNames]}]
-                                (when (= 1 (count fieldNames)) (first fieldNames)))))]
-     (if key-field
-       {:im-chan {:chan (fetch/rows service {:from class-name
-                                              :select [(str class-name "." key-field)]}
-                                     {:size 1})
-                  :on-success [:qb/fetch-lookup-example-success path idx orig-constraint]
-                  :on-failure [:qb/fetch-lookup-example-failure path idx]}}
-       ;; No single-field key to fetch an example for; leave value blank as before.
-       {:dispatch-n [[:qb/enhance-query-build-im-query true]
-                     [:messages/add
-                      {:markup [:span (str "DEBUG no key-field found for " class-name
-                                            ", class-keys entry: " (pr-str (get class-keys (keyword class-name))))]
-                       :style "warning" :timeout 15000}]]}))))
+         key-field (or (->> (get class-keys (keyword class-name))
+                            (some (fn [{:keys [fieldNames]}]
+                                    (when (= 1 (count fieldNames)) (first fieldNames)))))
+                       "primaryIdentifier")]
+     {:im-chan {:chan (fetch/rows service {:from class-name
+                                            :select [(str class-name "." key-field)]}
+                                   {:size 1})
+                :on-success [:qb/fetch-lookup-example-success path idx orig-constraint]
+                :on-failure [:qb/fetch-lookup-example-failure path idx]}})))
 
 (reg-event-fx
  :qb/fetch-lookup-example-success
