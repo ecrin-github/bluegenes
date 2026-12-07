@@ -573,7 +573,11 @@
                   :on-success [:qb/fetch-lookup-example-success path idx orig-constraint]
                   :on-failure [:qb/fetch-lookup-example-failure path idx]}}
        ;; No single-field key to fetch an example for; leave value blank as before.
-       {:dispatch [:qb/enhance-query-build-im-query true]}))))
+       {:dispatch-n [[:qb/enhance-query-build-im-query true]
+                     [:messages/add
+                      {:markup [:span (str "DEBUG no key-field found for " class-name
+                                            ", class-keys entry: " (pr-str (get class-keys (keyword class-name))))]
+                       :style "warning" :timeout 15000}]]}))))
 
 (reg-event-fx
  :qb/fetch-lookup-example-success
